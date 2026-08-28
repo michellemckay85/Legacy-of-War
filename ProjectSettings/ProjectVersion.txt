@@ -1,0 +1,2 @@
+m_EditorVersion: 2022.3.50f1
+m_EditorVersionWithRevision: 2022.3.50f1 (extracted at project creation; if this exact patch isn't installed, Unity Hub will offer to install it or open with your closest installed 2022.3 LTS release)
