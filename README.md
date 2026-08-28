@@ -84,6 +84,7 @@ Assets/_Project/Scripts/
   Monetization/  IAPManager (Unity IAP), IAPCatalog, CurrencyWallet, VIPSystem, IReceiptValidator
   UI/            ResourceBarUI, BuildMenuUI/BuildingRowUI, TrainingPanelUI/TroopTrainingRowUI,
                  ShopPanelUI/ShopRowUI, TimerLabel
+  Editor/        LegacyOfWarDataGenerator (menu: LegacyOfWar > Generate Default Game Data)
 ```
 
 Every manager is a `Singleton<T>` MonoBehaviour (`Core/Singleton.cs`) found
@@ -126,18 +127,18 @@ grants offline resource production for the elapsed real time.
 Create a new empty Scene (`File > New Scene`, Basic (Built-in)), save it as
 `Assets/_Project/Scenes/Boot.unity`, then:
 
-1. **Data assets** — in the Project window, right-click →
-   `Create > LegacyOfWar`:
-   - One `Building Catalog` asset. Create a `Building Definition` asset per
-     `BuildingType` (Capitol, Farm, Sawmill, Mine, GoldMine, Warehouse,
-     Barracks, ArcheryRange, Stable, Workshop, Wall, Hospital, Academy,
-     Embassy), give each a display name and 5–10 levels with costs/timers/
-     production values that feel right, and add them all to the catalog's
-     `definitions` list.
-   - One `Troop Catalog` asset. Create a `Troop Definition` asset per
-     `TroopType` (Infantry, Ranged, Cavalry, Siege) with a few tiers each
-     (attack/defense/health/load/speed/train cost/time, and which building +
-     level unlocks that tier), and add them to the catalog.
+1. **Data assets** — run the menu command `LegacyOfWar > Generate Default
+   Game Data`. This creates `Assets/_Project/Data/BuildingCatalog.asset` and
+   `Assets/_Project/Data/TroopCatalog.asset`, plus one `Building Definition`
+   asset per `BuildingType` (10 levels each) and one `Troop Definition` asset
+   per `TroopType` (5 tiers each), all populated from formulas in
+   `Editor/LegacyOfWarDataGenerator.cs` — a real, playable-if-unbalanced
+   starting economy rather than 100+ blank fields to fill in by hand. The
+   numbers (costs, timers, attack/defense/production growth curves) are a
+   starting point, not final balance — open the generated assets and tweak
+   them, or edit the formulas in the generator and rerun it (it updates the
+   same assets in place, so any references you've already assigned in the
+   Inspector won't break).
 2. **Manager GameObjects** — create one empty GameObject per manager (or one
    `Managers` parent with a child each), and add these components: `CityGrid`
    (assign the Building Catalog, and set `slotLayout` to one `BuildingType`
