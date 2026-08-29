@@ -7,6 +7,7 @@ namespace LegacyOfWar.City
     public class BuildingSaveEntry
     {
         public int slotIndex;
+        public BuildingType buildingType;
         public int level;
     }
 

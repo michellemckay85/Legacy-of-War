@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LegacyOfWar.Core;
 using LegacyOfWar.Military;
 using UnityEngine;
 
@@ -13,8 +14,16 @@ namespace LegacyOfWar.UI
 
         private void OnEnable()
         {
+            EventBus.Subscribe<GameStateLoadedEvent>(OnGameStateLoaded);
             Populate();
         }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<GameStateLoadedEvent>(OnGameStateLoaded);
+        }
+
+        private void OnGameStateLoaded(GameStateLoadedEvent evt) => Populate();
 
         private void Populate()
         {
@@ -27,7 +36,13 @@ namespace LegacyOfWar.UI
             }
             _rows.Clear();
 
-            if (rowPrefab == null || rowContainer == null || TroopManager.Instance == null || TroopManager.Instance.Catalog == null)
+            if (rowPrefab == null || rowContainer == null || TroopManager.Instance == null)
+            {
+                return;
+            }
+
+            TroopManager.Instance.EnsureRuntimeData();
+            if (TroopManager.Instance.Catalog == null)
             {
                 return;
             }

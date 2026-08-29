@@ -9,6 +9,10 @@ namespace LegacyOfWar.Military
         public int tier;
         public long count;
 
+        public TroopStack()
+        {
+        }
+
         public TroopStack(TroopType type, int tier, long count)
         {
             this.type = type;

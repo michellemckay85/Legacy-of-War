@@ -11,6 +11,10 @@ namespace LegacyOfWar.City
         public int targetLevel;
         public long endUtcTicks;
 
+        public BuildQueueEntry()
+        {
+        }
+
         public BuildQueueEntry(int slotIndex, int targetLevel, long endUtcTicks)
         {
             this.slotIndex = slotIndex;

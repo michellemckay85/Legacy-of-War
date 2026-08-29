@@ -10,6 +10,7 @@ namespace LegacyOfWar.Monetization
         public void Set(long amount)
         {
             Gems = Math.Max(0, amount);
+            EventBus.Publish(new GemsChangedEvent(Gems));
         }
 
         public void Add(long amount)

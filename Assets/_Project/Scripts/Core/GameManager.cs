@@ -35,6 +35,8 @@ namespace LegacyOfWar.Core
             {
                 RestoreFromState(state);
             }
+
+            EventBus.Publish(new GameStateLoadedEvent());
         }
 
         private void InitializeNewGame()
@@ -57,11 +59,16 @@ namespace LegacyOfWar.Core
 
             ResourceManager.Instance.RestoreState(state.resources);
             TroopManager.Instance.RestoreState(state.military);
+            TroopManager.Instance.ProcessCompletedTraining();
 
-            // The shared world map itself is not persisted yet (see README
-            // "Multiplayer roadmap"); only in-flight marches and their cargo are.
             WorldMapManager.Instance.InitializeDefaults();
+            if (state.worldMap != null)
+            {
+                WorldMapManager.Instance.ApplyDeltas(state.worldMap.tileDeltas);
+            }
+
             MarchController.Instance.RestoreState(state.worldMap);
+            MarchController.Instance.ProcessCompletedMarches();
 
             AllianceManager.Instance.RestoreState(state.alliance);
             IAPManager.Instance.RestoreState(state.monetization);

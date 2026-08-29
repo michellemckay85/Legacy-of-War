@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LegacyOfWar.Core;
 using LegacyOfWar.Economy;
+using LegacyOfWar.Monetization;
 using UnityEngine;
 
 namespace LegacyOfWar.City
@@ -18,9 +19,24 @@ namespace LegacyOfWar.City
         public BuildQueue Queue { get; private set; } = new BuildQueue();
 
         public IReadOnlyList<BuildingInstance> Buildings => _buildings;
+        public BuildingCatalog Catalog => buildingCatalog;
+
+        public void EnsureRuntimeData()
+        {
+            if (buildingCatalog == null || buildingCatalog.definitions == null || buildingCatalog.definitions.Count == 0)
+            {
+                buildingCatalog = DefaultGameData.CreateBuildingCatalog();
+            }
+
+            if (slotLayout == null || slotLayout.Count == 0)
+            {
+                slotLayout = new List<BuildingType>(DefaultGameData.DefaultSlotLayout);
+            }
+        }
 
         public void InitializeDefaults()
         {
+            EnsureRuntimeData();
             _buildings.Clear();
             Queue = new BuildQueue { BuilderSlotsOwned = 1 };
             for (var i = 0; i < slotLayout.Count; i++)
@@ -28,6 +44,7 @@ namespace LegacyOfWar.City
                 var startLevel = slotLayout[i] == BuildingType.Capitol ? 1 : 0;
                 _buildings.Add(new BuildingInstance(slotLayout[i], i, startLevel));
             }
+            SyncBuilderSlotsFromCapitol();
         }
 
         public BuildingInstance GetBuilding(int slotIndex)
@@ -37,7 +54,20 @@ namespace LegacyOfWar.City
 
         public BuildingDefinition GetDefinition(BuildingType type)
         {
+            EnsureRuntimeData();
             return buildingCatalog != null ? buildingCatalog.Get(type) : null;
+        }
+
+        public int GetCapitolLevel()
+        {
+            foreach (var building in _buildings)
+            {
+                if (building.type == BuildingType.Capitol)
+                {
+                    return building.level;
+                }
+            }
+            return 0;
         }
 
         public int GetBuilderSlotsOwned() => Queue.BuilderSlotsOwned;
@@ -47,8 +77,26 @@ namespace LegacyOfWar.City
             Queue.BuilderSlotsOwned += amount;
         }
 
+        public void SyncBuilderSlotsFromCapitol()
+        {
+            var capitolLevel = GetCapitolLevel();
+            if (capitolLevel <= 0)
+            {
+                Queue.BuilderSlotsOwned = Mathf.Max(1, Queue.BuilderSlotsOwned);
+                return;
+            }
+
+            var definition = GetDefinition(BuildingType.Capitol);
+            var levelData = definition != null ? definition.GetLevelData(capitolLevel) : null;
+            var unlocked = levelData != null && levelData.builderSlotsUnlocked > 0
+                ? levelData.builderSlotsUnlocked
+                : 1;
+            Queue.BuilderSlotsOwned = Mathf.Max(Queue.BuilderSlotsOwned, unlocked);
+        }
+
         public bool TryStartUpgrade(int slotIndex)
         {
+            EnsureRuntimeData();
             var building = GetBuilding(slotIndex);
             if (building == null || Queue.IsSlotUpgrading(slotIndex) || !Queue.HasFreeBuilder())
             {
@@ -63,12 +111,19 @@ namespace LegacyOfWar.City
                 return false;
             }
 
+            // Genre rule: non-Capitol buildings cannot exceed Capitol level.
+            if (building.type != BuildingType.Capitol && nextLevel > GetCapitolLevel())
+            {
+                return false;
+            }
+
             if (ResourceManager.Instance == null || !ResourceManager.Instance.TrySpend(levelData.upgradeCost))
             {
                 return false;
             }
 
-            var endTime = GameClock.SecondsFromNow(levelData.upgradeTimeSeconds);
+            var duration = levelData.upgradeTimeSeconds * VipBonuses.TimerMultiplier(VipBonuses.CurrentVip());
+            var endTime = GameClock.SecondsFromNow(duration);
             Queue.Enqueue(new BuildQueueEntry(slotIndex, nextLevel, endTime));
             EventBus.Publish(new BuildingUpgradeStartedEvent(slotIndex, nextLevel));
             return true;
@@ -132,6 +187,10 @@ namespace LegacyOfWar.City
                 }
 
                 building.level = entry.targetLevel;
+                if (building.type == BuildingType.Capitol)
+                {
+                    SyncBuilderSlotsFromCapitol();
+                }
                 EventBus.Publish(new BuildingUpgradeCompletedEvent(entry.slotIndex, entry.targetLevel));
             }
         }
@@ -141,7 +200,12 @@ namespace LegacyOfWar.City
             var data = new CitySaveData { builderSlotsOwned = Queue.BuilderSlotsOwned };
             foreach (var building in _buildings)
             {
-                data.buildings.Add(new BuildingSaveEntry { slotIndex = building.slotIndex, level = building.level });
+                data.buildings.Add(new BuildingSaveEntry
+                {
+                    slotIndex = building.slotIndex,
+                    buildingType = building.type,
+                    level = building.level
+                });
             }
             data.activeUpgrades.AddRange(Queue.ActiveEntries);
             return data;
@@ -157,7 +221,7 @@ namespace LegacyOfWar.City
 
             foreach (var saved in data.buildings)
             {
-                var building = GetBuilding(saved.slotIndex);
+                var building = ResolveSavedBuilding(saved);
                 if (building != null)
                 {
                     building.level = saved.level;
@@ -165,10 +229,32 @@ namespace LegacyOfWar.City
             }
 
             Queue.BuilderSlotsOwned = Mathf.Max(1, data.builderSlotsOwned);
+            SyncBuilderSlotsFromCapitol();
             foreach (var entry in data.activeUpgrades)
             {
                 Queue.Enqueue(entry);
             }
+        }
+
+        private BuildingInstance ResolveSavedBuilding(BuildingSaveEntry saved)
+        {
+            // Slot index is primary so older saves (without buildingType) still load.
+            // Fall back to type when the layout changed and the slot no longer exists.
+            var bySlot = GetBuilding(saved.slotIndex);
+            if (bySlot != null)
+            {
+                return bySlot;
+            }
+
+            foreach (var building in _buildings)
+            {
+                if (building.type == saved.buildingType)
+                {
+                    return building;
+                }
+            }
+
+            return null;
         }
     }
 }

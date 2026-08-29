@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LegacyOfWar.Core;
 using LegacyOfWar.Economy;
 using LegacyOfWar.Military;
+using LegacyOfWar.Monetization;
 using UnityEngine;
 
 namespace LegacyOfWar.WorldMap
@@ -22,9 +23,43 @@ namespace LegacyOfWar.WorldMap
             _pendingReturns.Clear();
         }
 
+        public bool TryMarchToNearest(MarchType type, List<TroopStack> troopsToSend, ResourceType? gatherResource = null)
+        {
+            if (WorldMapManager.Instance == null)
+            {
+                return false;
+            }
+
+            TileType tileType;
+            switch (type)
+            {
+                case MarchType.Gather:
+                    tileType = TileType.ResourceNode;
+                    break;
+                case MarchType.Attack:
+                    tileType = TileType.Wilds;
+                    break;
+                default:
+                    return false;
+            }
+
+            if (!WorldMapManager.Instance.TryFindNearest(tileType, out var tile, gatherResource))
+            {
+                return false;
+            }
+
+            return TrySendMarch(type, tile.x, tile.y, troopsToSend);
+        }
+
         public bool TrySendMarch(MarchType type, int targetX, int targetY, List<TroopStack> troopsToSend)
         {
             if (troopsToSend == null || troopsToSend.Count == 0 || TroopManager.Instance == null || WorldMapManager.Instance == null)
+            {
+                return false;
+            }
+
+            var tile = WorldMapManager.Instance.GetTile(targetX, targetY);
+            if (!IsValidMarchTarget(type, tile))
             {
                 return false;
             }
@@ -47,19 +82,43 @@ namespace LegacyOfWar.WorldMap
             var distance = WorldMapManager.Instance.GetDistance(home.x, home.y, targetX, targetY);
             var slowestSpeed = GetSlowestSpeed(troopsToSend);
             var travelSeconds = distance / Mathf.Max(0.01f, baseTilesPerSecond * slowestSpeed);
+            travelSeconds *= VipBonuses.TimerMultiplier(VipBonuses.CurrentVip());
 
             var march = new March
             {
                 marchType = type,
                 targetX = targetX,
                 targetY = targetY,
-                outboundArmy = troopsToSend,
+                outboundArmy = CloneStacks(troopsToSend),
                 departUtcTicks = GameClock.UtcNowTicks,
                 arriveUtcTicks = GameClock.SecondsFromNow(travelSeconds)
             };
 
             _activeMarches.Add(march);
             return true;
+        }
+
+        private static bool IsValidMarchTarget(MarchType type, WorldTile tile)
+        {
+            switch (type)
+            {
+                case MarchType.Gather:
+                    return tile.tileType == TileType.ResourceNode && tile.resourceAmount > 0;
+                case MarchType.Attack:
+                    return tile.tileType == TileType.Wilds;
+                default:
+                    return false;
+            }
+        }
+
+        private static List<TroopStack> CloneStacks(List<TroopStack> source)
+        {
+            var clone = new List<TroopStack>(source.Count);
+            foreach (var stack in source)
+            {
+                clone.Add(new TroopStack(stack.type, stack.tier, stack.count));
+            }
+            return clone;
         }
 
         private float GetSlowestSpeed(List<TroopStack> stacks)
@@ -80,6 +139,11 @@ namespace LegacyOfWar.WorldMap
 
         private void Update()
         {
+            ProcessCompletedMarches();
+        }
+
+        public void ProcessCompletedMarches()
+        {
             for (var i = _activeMarches.Count - 1; i >= 0; i--)
             {
                 var march = _activeMarches[i];
@@ -92,6 +156,11 @@ namespace LegacyOfWar.WorldMap
                 {
                     _activeMarches.RemoveAt(i);
                 }
+            }
+
+            if (TroopManager.Instance == null)
+            {
+                return;
             }
 
             for (var i = _pendingReturns.Count - 1; i >= 0; i--)
@@ -136,13 +205,14 @@ namespace LegacyOfWar.WorldMap
 
         private void ResolveGather(March march, WorldTile tile, Army travelling)
         {
-            if (tile.tileType != TileType.ResourceNode)
+            if (tile.tileType != TileType.ResourceNode || ResourceManager.Instance == null)
             {
                 return;
             }
 
             var capacity = travelling.TotalLoad(TroopManager.Instance.Catalog);
-            var gathered = Math.Min(capacity, tile.resourceAmount);
+            var freeCapacity = ResourceManager.Instance.GetFreeCapacity(tile.resourceType);
+            var gathered = Math.Min(capacity, Math.Min(tile.resourceAmount, freeCapacity));
             if (gathered <= 0)
             {
                 return;
@@ -168,9 +238,9 @@ namespace LegacyOfWar.WorldMap
             march.rewardResourceType = ResourceType.Gold;
             march.rewardAmount = result.RewardAmount;
 
-            if (result.RewardAmount > 0)
+            if (result.RewardAmount > 0 && ResourceManager.Instance != null)
             {
-                ResourceManager.Instance.Add(ResourceType.Gold, result.RewardAmount);
+                ResourceManager.Instance.TryAddUpTo(ResourceType.Gold, result.RewardAmount);
             }
 
             EventBus.Publish(new CombatResolvedEvent(result.Won));
@@ -181,7 +251,10 @@ namespace LegacyOfWar.WorldMap
             return new WorldMapSaveData
             {
                 activeMarches = new List<March>(_activeMarches),
-                pendingReturns = new List<PendingReturn>(_pendingReturns)
+                pendingReturns = new List<PendingReturn>(_pendingReturns),
+                tileDeltas = WorldMapManager.Instance != null
+                    ? WorldMapManager.Instance.CaptureDeltas()
+                    : new List<WorldTileDelta>()
             };
         }
 
@@ -193,8 +266,8 @@ namespace LegacyOfWar.WorldMap
                 return;
             }
 
-            _activeMarches.AddRange(data.activeMarches);
-            _pendingReturns.AddRange(data.pendingReturns);
+            _activeMarches.AddRange(data.activeMarches ?? new List<March>());
+            _pendingReturns.AddRange(data.pendingReturns ?? new List<PendingReturn>());
         }
     }
 }

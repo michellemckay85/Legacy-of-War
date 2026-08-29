@@ -18,6 +18,7 @@ namespace LegacyOfWar.UI
         {
             EventBus.Subscribe<ResourcesChangedEvent>(OnResourcesChanged);
             EventBus.Subscribe<GemsChangedEvent>(OnGemsChanged);
+            EventBus.Subscribe<GameStateLoadedEvent>(OnGameStateLoaded);
             RefreshAll();
         }
 
@@ -25,7 +26,10 @@ namespace LegacyOfWar.UI
         {
             EventBus.Unsubscribe<ResourcesChangedEvent>(OnResourcesChanged);
             EventBus.Unsubscribe<GemsChangedEvent>(OnGemsChanged);
+            EventBus.Unsubscribe<GameStateLoadedEvent>(OnGameStateLoaded);
         }
+
+        private void OnGameStateLoaded(GameStateLoadedEvent evt) => RefreshAll();
 
         private void RefreshAll()
         {

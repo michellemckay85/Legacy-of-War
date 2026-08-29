@@ -31,9 +31,19 @@ namespace LegacyOfWar.WorldMap
     }
 
     [Serializable]
+    public class WorldTileDelta
+    {
+        public int x;
+        public int y;
+        public bool removed;
+        public long resourceAmount;
+    }
+
+    [Serializable]
     public class WorldMapSaveData
     {
         public List<March> activeMarches = new List<March>();
         public List<PendingReturn> pendingReturns = new List<PendingReturn>();
+        public List<WorldTileDelta> tileDeltas = new List<WorldTileDelta>();
     }
 }

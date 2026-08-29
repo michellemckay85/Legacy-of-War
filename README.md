@@ -21,8 +21,9 @@ genre" is fine; "using their name/art/copy" is not.
 This is a **real, working single-device gameplay loop**, not a mockup:
 build and upgrade a city, produce four resources over time, train troops,
 send them out on the world map to gather resources or fight monster camps,
-save/load with offline progress catch-up, and spend real-money purchases
-(via Unity IAP) on a premium currency and a VIP subscription.
+save/load with offline progress catch-up, spend gems on timer speedups,
+and spend real-money purchases (via Unity IAP) on a premium currency and a
+VIP subscription that boosts production and shortens timers.
 
 What it is **not** yet, and what that takes:
 
@@ -32,6 +33,8 @@ What it is **not** yet, and what that takes:
   PlayFab/Nakama, plus matchmaking and anti-cheat). Right now:
   - The world map is a local, deterministically-generated grid of resource
     nodes and AI "wilds" monster camps — no other players are in it.
+    Gather depletes persist across sessions as tile deltas on top of the
+    seeded map.
   - `AllianceManager` only ever holds an alliance containing the local
     player; the data model (`Alliance`, `AllianceMember`, roles) is ready
     for a backend to populate, but nothing syncs today.
@@ -74,14 +77,16 @@ this project" below.
 
 ```
 Assets/_Project/Scripts/
-  Core/          GameManager, SaveSystem, EventBus, GameClock, GameState, PlayerProfile
+  Core/          GameManager, SaveSystem, EventBus, GameClock, GameState, PlayerProfile,
+                 DefaultGameData (runtime catalog/slot fallbacks), GameplayCommands
   Economy/       ResourceType, ResourceWallet, ResourceManager, ProductionCalculator
   City/          BuildingType, BuildingDefinition/Catalog (ScriptableObjects), CityGrid, BuildQueue
   Military/      TroopType, TroopDefinition/Catalog (ScriptableObjects), Army, TrainingQueue,
                  TroopManager, CombatResolver
-  WorldMap/      WorldTile, WorldMapManager, March, MarchController
+  WorldMap/      WorldTile, WorldMapManager, March, MarchController (incl. TryMarchToNearest)
   Alliance/      Alliance, AllianceMember, AllianceManager
-  Monetization/  IAPManager (Unity IAP), IAPCatalog, CurrencyWallet, VIPSystem, IReceiptValidator
+  Monetization/  IAPManager (Unity IAP), IAPCatalog, CurrencyWallet, VIPSystem, VipBonuses,
+                 SpeedupService, IReceiptValidator
   UI/            ResourceBarUI, BuildMenuUI/BuildingRowUI, TrainingPanelUI/TroopTrainingRowUI,
                  ShopPanelUI/ShopRowUI, TimerLabel
   Editor/        LegacyOfWarDataGenerator (menu: LegacyOfWar > Generate Default Game Data)
@@ -127,30 +132,19 @@ grants offline resource production for the elapsed real time.
 Create a new empty Scene (`File > New Scene`, Basic (Built-in)), save it as
 `Assets/_Project/Scenes/Boot.unity`, then:
 
-1. **Data assets** — run the menu command `LegacyOfWar > Generate Default
-   Game Data`. This creates `Assets/_Project/Data/BuildingCatalog.asset` and
-   `Assets/_Project/Data/TroopCatalog.asset`, plus one `Building Definition`
-   asset per `BuildingType` (10 levels each) and one `Troop Definition` asset
-   per `TroopType` (5 tiers each), all populated from formulas in
-   `Editor/LegacyOfWarDataGenerator.cs` — a real, playable-if-unbalanced
-   starting economy rather than 100+ blank fields to fill in by hand. The
-   numbers (costs, timers, attack/defense/production growth curves) are a
-   starting point, not final balance — open the generated assets and tweak
-   them, or edit the formulas in the generator and rerun it (it updates the
-   same assets in place, so any references you've already assigned in the
-   Inspector won't break).
+1. **Data assets (optional but recommended)** — run `LegacyOfWar > Generate
+   Default Game Data`. This writes ScriptableObject catalogs under
+   `Assets/_Project/Data/` from the shared formulas in
+   `Core/DefaultGameData.cs`. If you skip this (or leave CityGrid /
+   TroopManager catalog fields empty), those managers create the same data
+   at runtime on first use, and CityGrid fills a full default `slotLayout`
+   (Capitol + producers + training + Wall/Hospital/Academy/Embassy).
 2. **Manager GameObjects** — create one empty GameObject per manager (or one
-   `Managers` parent with a child each), and add these components: `CityGrid`
-   (assign the Building Catalog, and set `slotLayout` to one `BuildingType`
-   entry per city slot you plan to show — put `Capitol` first), `ResourceManager`,
-   `TroopManager` (assign the Troop Catalog), `WorldMapManager`,
-   `MarchController`, `AllianceManager`, `IAPManager`, and finally
-   `GameManager` (this one should tick last, so its `Start()` sees the others
-   already present — script execution order rarely matters here since
-   `GameManager.Start()` just calls into the others, but if you see null
-   references, set `GameManager` after the rest in `Edit > Project Settings >
-   Script Execution Order`, or simply keep it on its own GameObject added
-   last in the Hierarchy).
+   `Managers` parent with a child each), and add: `CityGrid`,
+   `ResourceManager`, `TroopManager`, `WorldMapManager`, `MarchController`,
+   `AllianceManager`, `IAPManager`, optional `GameplayCommands`, and finally
+   `GameManager`. Assign generated catalogs when you have them; otherwise
+   the runtime fallback is enough to Play.
 3. **UI Canvas** — build a Canvas with panels for the resource bar, build
    menu, training panel, and shop, using the `UI/` scripts as the
    controllers: e.g. a `BuildMenuUI` on the build panel with a `rowContainer`
@@ -159,10 +153,11 @@ Create a new empty Scene (`File > New Scene`, Basic (Built-in)), save it as
    Same pattern for `TrainingPanelUI`/`TroopTrainingRowUI` and
    `ShopPanelUI`/`ShopRowUI`. `ResourceBarUI` just needs four/five `TMP_Text`
    references, no prefab needed.
-4. Press Play. With data assets in place you should be able to upgrade the
-   Capitol, watch resources tick up, queue troops, and (once you wire a
-   simple "send march" button calling `MarchController.Instance.TrySendMarch`)
-   attack a wilds tile from the world map.
+4. Press Play. Upgrade the Capitol, watch resources tick up, queue troops,
+   and send marches via `MarchController.Instance.TryMarchToNearest` (or
+   `GameplayCommands.TryGatherWithHomeArmy` /
+   `TryAttackNearestWilds`). Gem speedups live on `SpeedupService`; VIP
+   monthly boosts production and shortens timers via `VipBonuses`.
 
 ## In-App Purchase setup
 

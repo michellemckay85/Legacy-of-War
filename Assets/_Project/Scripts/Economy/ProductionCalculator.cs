@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LegacyOfWar.City;
+using LegacyOfWar.Monetization;
 
 namespace LegacyOfWar.Economy
 {
@@ -28,6 +29,8 @@ namespace LegacyOfWar.Economy
                 return rates;
             }
 
+            var vipMultiplier = VipBonuses.ProductionMultiplier(VipBonuses.CurrentVip());
+
             foreach (var building in cityGrid.Buildings)
             {
                 if (!building.IsBuilt || !ProducerMap.TryGetValue(building.type, out var resourceType))
@@ -39,7 +42,7 @@ namespace LegacyOfWar.Economy
                 var levelData = definition != null ? definition.GetLevelData(building.level) : null;
                 if (levelData != null)
                 {
-                    rates[resourceType] += levelData.productionPerHour;
+                    rates[resourceType] += levelData.productionPerHour * vipMultiplier;
                 }
             }
 

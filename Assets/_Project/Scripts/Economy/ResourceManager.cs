@@ -36,6 +36,7 @@ namespace LegacyOfWar.Economy
             _wallet.Set(ResourceType.Ore, 1000);
             _wallet.Set(ResourceType.Gold, 500);
             RefreshCapacities();
+            PublishAllResourceEvents();
         }
 
         public void RefreshCapacities()
@@ -51,16 +52,19 @@ namespace LegacyOfWar.Economy
 
         public long GetCapacity(ResourceType type) => _wallet.GetCapacity(type);
 
+        public long GetFreeCapacity(ResourceType type) => System.Math.Max(0, GetCapacity(type) - GetAmount(type));
+
         public bool CanAfford(IEnumerable<ResourceAmount> costs) => _wallet.CanAfford(costs);
 
         public bool TrySpend(IEnumerable<ResourceAmount> costs)
         {
-            if (!_wallet.TrySpend(costs))
+            var costList = costs as IList<ResourceAmount> ?? new List<ResourceAmount>(costs);
+            if (!_wallet.TrySpend(costList))
             {
                 return false;
             }
 
-            foreach (var cost in costs)
+            foreach (var cost in costList)
             {
                 EventBus.Publish(new ResourcesChangedEvent(cost.type, _wallet.Get(cost.type)));
             }
@@ -71,6 +75,25 @@ namespace LegacyOfWar.Economy
         {
             var newAmount = _wallet.Add(type, amount);
             EventBus.Publish(new ResourcesChangedEvent(type, newAmount));
+        }
+
+        /// <summary>
+        /// Adds up to <paramref name="amount"/> without exceeding capacity.
+        /// Returns how many units were actually stored.
+        /// </summary>
+        public long TryAddUpTo(ResourceType type, long amount)
+        {
+            if (amount <= 0)
+            {
+                return 0;
+            }
+
+            var accepted = System.Math.Min(amount, GetFreeCapacity(type));
+            if (accepted > 0)
+            {
+                Add(type, accepted);
+            }
+            return accepted;
         }
 
         private void Update()
@@ -154,6 +177,17 @@ namespace LegacyOfWar.Economy
             foreach (var entry in data.amounts)
             {
                 _wallet.Set(entry.type, entry.amount);
+            }
+
+            RefreshCapacities();
+            PublishAllResourceEvents();
+        }
+
+        private void PublishAllResourceEvents()
+        {
+            foreach (ResourceType type in System.Enum.GetValues(typeof(ResourceType)))
+            {
+                EventBus.Publish(new ResourcesChangedEvent(type, _wallet.Get(type)));
             }
         }
     }

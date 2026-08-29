@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LegacyOfWar.City;
+using LegacyOfWar.Core;
 using UnityEngine;
 
 namespace LegacyOfWar.UI
@@ -13,8 +14,20 @@ namespace LegacyOfWar.UI
 
         private void OnEnable()
         {
+            EventBus.Subscribe<GameStateLoadedEvent>(OnGameStateLoaded);
+            EventBus.Subscribe<BuildingUpgradeCompletedEvent>(OnUpgradeCompleted);
             Populate();
         }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<GameStateLoadedEvent>(OnGameStateLoaded);
+            EventBus.Unsubscribe<BuildingUpgradeCompletedEvent>(OnUpgradeCompleted);
+        }
+
+        private void OnGameStateLoaded(GameStateLoadedEvent evt) => Populate();
+
+        private void OnUpgradeCompleted(BuildingUpgradeCompletedEvent evt) => Populate();
 
         private void Populate()
         {

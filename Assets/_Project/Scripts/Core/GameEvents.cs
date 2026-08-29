@@ -96,4 +96,8 @@ namespace LegacyOfWar.Core
             ProductId = productId;
         }
     }
+
+    public readonly struct GameStateLoadedEvent
+    {
+    }
 }

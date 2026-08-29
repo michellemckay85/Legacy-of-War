@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LegacyOfWar.City;
 using LegacyOfWar.Core;
 using LegacyOfWar.Economy;
+using LegacyOfWar.Monetization;
 using UnityEngine;
 
 namespace LegacyOfWar.Military
@@ -15,14 +16,24 @@ namespace LegacyOfWar.Military
         public Army HomeArmy { get; private set; } = new Army();
         public TrainingQueue Queue { get; private set; } = new TrainingQueue();
 
+        public void EnsureRuntimeData()
+        {
+            if (troopCatalog == null || troopCatalog.definitions == null || troopCatalog.definitions.Count == 0)
+            {
+                troopCatalog = DefaultGameData.CreateTroopCatalog();
+            }
+        }
+
         public void InitializeDefaults()
         {
+            EnsureRuntimeData();
             HomeArmy = new Army();
             Queue = new TrainingQueue();
         }
 
         public bool TryQueueTraining(TroopType type, int tier, int count)
         {
+            EnsureRuntimeData();
             if (count <= 0 || troopCatalog == null)
             {
                 return false;
@@ -48,7 +59,8 @@ namespace LegacyOfWar.Military
             }
 
             var startTicks = Queue.GetQueueReadyUtcTicks(type);
-            var durationSeconds = (double)tierData.trainTimeSecondsPerUnit * count;
+            var durationSeconds = (double)tierData.trainTimeSecondsPerUnit * count
+                                  * VipBonuses.TimerMultiplier(VipBonuses.CurrentVip());
             var endTicks = startTicks + (long)(durationSeconds * TimeSpan.TicksPerSecond);
 
             Queue.Enqueue(type, new TrainingQueueEntry
@@ -91,6 +103,11 @@ namespace LegacyOfWar.Military
         }
 
         private void Update()
+        {
+            ProcessCompletedTraining();
+        }
+
+        public void ProcessCompletedTraining()
         {
             var completed = Queue.PollCompleted();
             foreach (var entry in completed)
